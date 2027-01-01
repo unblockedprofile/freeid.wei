@@ -6,3 +6,4 @@ contracts/*.md text eol=lf
 contracts/*.cjs text eol=lf
 contracts/*.txt text eol=lf
 SHA256SUMS text eol=lf
+ipfs/vendor/ubnet-wallet-2.7.6.js -diff

@@ -31,7 +31,12 @@ let review;
 let busy = false;
 let generation = 0;
 let pendingHash;
-const providers = new Set();
+const picker = byId('picker');
+const choices = byId('choices');
+const switchWallet = byId('switch');
+let connector;
+let expiryTimer;
+const walletEvents = ['accountsChanged', 'chainChanged', 'disconnect'];
 
 function ipfsRecord(cid) {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
@@ -60,10 +65,9 @@ contractLink.href = 'https://etherscan.io/address/' + sponsorContract;
 contractLink.textContent = sponsorContract + ' ↗';
 byId('template').textContent = templateCID;
 ninja(document.querySelector('canvas'), 4);
-window.addEventListener('eip6963:announceProvider', event => {
-  if (event.detail?.provider?.request) providers.add(event.detail.provider);
-});
-window.dispatchEvent(new Event('eip6963:requestProvider'));
+const previewContract = byId('previewContract');
+previewContract.href = contractLink.href + '#code';
+previewContract.textContent = contractLink.textContent;
 byId('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(templateCID);
@@ -83,21 +87,33 @@ function normalizeLabel(value) {
 function render() {
   connect.textContent = wallet ? 'Disconnect' : 'Connect wallet';
   byId('wallet').hidden = !wallet;
-  byId('wallet').textContent = wallet || '';
-  connect.disabled = busy;
+  byId('account').textContent = wallet || '';
+  switchWallet.hidden = !wallet;
+  switchWallet.disabled = busy;
+  connect.disabled = busy && !wallet;
   field.readOnly = busy || Boolean(pendingHash);
   submit.disabled = busy || Boolean(review && !sponsorConfigured && !pendingHash);
   submit.textContent = pendingHash ? 'Check confirmation' : review
-    ? sponsorConfigured ? 'Claim with sponsored gas' : 'Waiting for sponsorship'
+    ? sponsorConfigured ? 'Claim' : 'Waiting for sponsorship'
     : 'Check name';
   sponsor.textContent = sponsorConfigured ? 'WEI adoption funding' : 'Sponsor pending';
   sponsor.classList.toggle('green', sponsorConfigured);
+  byId('gasNote').hidden = Boolean(review);
   byId('gasNote').textContent = sponsorConfigured
     ? 'Sign a message for your chosen name. The sponsor pays the Ethereum gas.'
     : 'The gas sponsor needs to be activated before you can claim a name here.';
 }
-function resetReview() {
+function clearPreview() {
+  clearTimeout(expiryTimer);
   review = null;
+  byId('preview').hidden = true;
+  byId('previewName').textContent = '';
+  byId('recipient').textContent = '';
+  byId('expiry').textContent = '';
+  byId('expiry').removeAttribute('datetime');
+}
+function resetReview() {
+  clearPreview();
   pendingHash = null;
   fee.textContent = 'Check availability';
   fee.classList.remove('green');
@@ -107,8 +123,9 @@ function resetReview() {
 function disconnect() {
   generation++;
   busy = false;
-  for (const event of ['accountsChanged', 'chainChanged', 'disconnect']) provider?.removeListener?.(event, disconnect);
+  for (const event of walletEvents) provider?.removeListener?.(event, walletChanged);
   provider = wallet = null;
+  byId('walletName').textContent = '';
   byId('owned').hidden = true;
   byId('claim').hidden = false;
   byId('ownedName').textContent = '';
@@ -117,8 +134,18 @@ function disconnect() {
   website.hidden = true;
   resetReview();
 }
+function walletChanged() {
+  disconnect();
+  status.textContent = 'Wallet changed. Connect again to review your claim.';
+}
 field.oninput = resetReview;
-window.addEventListener('pagehide', disconnect);
+field.onkeydown = event => {
+  if (review && event.key === 'Enter') event.preventDefault();
+};
+window.addEventListener('pagehide', () => {
+  picker.close();
+  disconnect();
+});
 async function run(operation) {
   if (busy) return;
   const version = generation;
@@ -128,6 +155,11 @@ async function run(operation) {
     await operation(version);
   } catch (error) {
     if (version !== generation) return;
+    if (review && Date.now() >= review.message.deadline * 1000) {
+      resetReview();
+      status.textContent = 'This claim expired. Check the name again.';
+      return;
+    }
     status.textContent = error.code === 4001 || error.code === 'ACTION_REJECTED'
       ? 'Wallet request cancelled.' : error.shortMessage || error.message || 'The request could not be completed.';
   } finally {
@@ -142,21 +174,94 @@ async function verifyWallet(version) {
     provider.request({ method: 'eth_chainId' }),
     provider.request({ method: 'eth_accounts' })
   ]);
-  if (version !== generation || addresses[0]?.toLowerCase() !== wallet) throw new Error('Reconnect your wallet to continue.');
-  if (BigInt(chain) !== 1n) throw new Error('Switch your wallet to Ethereum Mainnet, then reconnect.');
+  if (version !== generation) throw new Error('Wallet changed.');
+  if (addresses[0]?.toLowerCase() !== wallet || BigInt(chain) !== 1n) {
+    walletChanged();
+    throw new Error('Wallet changed.');
+  }
 }
-async function connectWallet(version) {
-  const selected = window.ethereum?.request ? window.ethereum : providers.values().next().value;
-  if (!selected) throw new Error('Open this page in a browser with an Ethereum wallet.');
-  const [address] = await selected.request({ method: 'eth_requestAccounts' });
+async function getConnector() {
+  if (!connector) {
+    const { createWalletConnector } = await import('./vendor/ubnet-wallet-2.7.6.js');
+    connector = createWalletConnector({
+      projectId: walletConnectProjectId,
+      appName: 'FreeID.wei',
+      appDescription: 'Claim a free .id.wei name on Ethereum Mainnet.',
+      appUrl: location.origin,
+      appIcon: new URL('./wei.png', document.baseURI).href
+    });
+    connector.subscribe(({ session }) => {
+      if (wallet && (session?.address.toLowerCase() !== wallet || session.chainId !== 1)) walletChanged();
+    });
+  }
+  await connector.ready();
+  return connector;
+}
+async function endSession() {
+  disconnect();
+  if (connector?.getSnapshot().session) await connector.disconnect();
+}
+async function openPicker() {
+  choices.replaceChildren();
+  byId('pickerStatus').textContent = 'Looking for wallets…';
+  picker.showModal();
+  try {
+    const client = await getConnector();
+    const wallets = await client.discoverWallets();
+    if (!picker.open) return;
+    for (const option of wallets) {
+      const generic = option.connectorId === 'injected' && !option.rdns;
+      const name = option.walletConnect ? 'WalletConnect' : generic ? 'Browser default' : option.name;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = name;
+      const detail = document.createElement('small');
+      detail.textContent = option.walletConnect ? 'Scan a QR code or open a mobile wallet' : 'Browser wallet';
+      button.append(detail);
+      button.onclick = () => {
+        picker.close();
+        run(version => connectWallet(option.id, name, version));
+      };
+      choices.append(button);
+    }
+    byId('pickerStatus').textContent = wallets.length ? '' : 'Open this page in a browser with an Ethereum wallet.';
+  } catch {
+    byId('pickerStatus').textContent = 'Wallets could not load. Close and try again.';
+  }
+}
+async function connectWallet(id, name, version) {
+  status.textContent = 'Approve the connection in your wallet.';
+  // A restored session must never override the wallet the user chose.
+  if (connector.getSnapshot().session) await connector.disconnect();
   if (version !== generation) return;
-  if (!ethers.isAddress(address) || address === ethers.ZeroAddress) throw new Error('Choose a wallet account.');
-  provider = selected;
-  wallet = address.toLowerCase();
-  for (const event of ['accountsChanged', 'chainChanged', 'disconnect']) provider.on?.(event, disconnect);
+  const session = await connector.connect(id);
+  if (version !== generation) return;
+  if (!ethers.isAddress(session.address) || session.address === ethers.ZeroAddress || session.chainId !== 1) {
+    await connector.disconnect();
+    throw new Error('Choose an account on Ethereum Mainnet and reconnect.');
+  }
+  provider = session.provider;
+  wallet = session.address.toLowerCase();
+  byId('walletName').textContent = name;
+  for (const event of walletEvents) provider.on?.(event, walletChanged);
+  await verifyWallet(version);
+  if (version !== generation) return;
+  render();
   if (await eligible(version)) status.textContent = 'Wallet connected. Choose your .id.wei name.';
 }
-connect.onclick = () => wallet ? disconnect() : run(connectWallet);
+byId('cancelPicker').onclick = () => picker.close();
+connect.onclick = () => {
+  if (!wallet) return openPicker();
+  endSession().catch(() => { status.textContent = 'Disconnect the session in your wallet.'; });
+};
+switchWallet.onclick = async () => {
+  try {
+    await endSession();
+    await openPicker();
+  } catch {
+    status.textContent = 'Disconnect the session in your wallet before switching.';
+  }
+};
 
 async function read(target, abi, method, ...args) {
   const data = abi.encodeFunctionData(method, args);
@@ -190,7 +295,7 @@ async function eligible(version) {
   return false;
 }
 function showOwned(name, hasWebsite = false) {
-  review = null;
+  clearPreview();
   byId('ownedName').textContent = name;
   byId('dashboard').href = dashboardURL + '#' + encodeURIComponent(name);
   website.href = 'https://' + name + '.domains/';
@@ -233,8 +338,8 @@ function storageKey(label) {
 async function checkName(version) {
   const label = normalizeLabel(field.value);
   field.value = label;
-  if (!wallet) await connectWallet(version);
-  else if (!await eligible(version)) return;
+  if (!wallet) return openPicker();
+  if (!await eligible(version)) return;
   if (version !== generation || !byId('owned').hidden) return;
   status.textContent = 'Checking ' + label + '.id.wei…';
   const saved = localStorage.getItem(storageKey(label));
@@ -244,33 +349,52 @@ async function checkName(version) {
   }
   const result = await inspect(label, version);
   if (version !== generation || !result) return;
+  await verifyWallet(version);
   fee.textContent = 'Free · 0 ETH';
   fee.classList.add('green');
-  review = result;
-  status.textContent = result.name + ' is available. The default website is included.';
+  const deadline = Math.floor(Date.now() / 1000) + 600;
+  review = { ...result, ...claimData(sponsorContract, wallet, label, deadline) };
+  const expires = new Date(deadline * 1000);
+  byId('previewName').textContent = result.name;
+  byId('recipient').textContent = ethers.getAddress(wallet);
+  byId('expiry').dateTime = expires.toISOString();
+  byId('expiry').textContent = expires.toUTCString() + ' (' + deadline + ')';
+  byId('preview').hidden = false;
+  status.textContent = '';
+  expiryTimer = setTimeout(() => {
+    if (!review) return;
+    resetReview();
+    status.textContent = 'This claim expired. Check the name again.';
+  }, expires.getTime() - Date.now());
 }
 async function submitSponsored(version) {
   if (!sponsorConfigured) throw new Error('Sponsored registration is not active yet.');
   const selected = review;
   const fresh = await inspect(selected.label, version);
-  if (version !== generation || !fresh) return;
+  if (version !== generation || !fresh || review !== selected) return;
   if (fresh.id !== selected.id) {
     resetReview();
     throw new Error('The name changed. Check it again before signing.');
   }
-  if (!await eligible(version)) return;
-  const recipient = wallet;
+  if (!await eligible(version) || review !== selected) return;
+  const { domain, types, message } = selected;
+  const { recipient, deadline } = message;
+  if (recipient !== wallet || normalizeLabel(field.value) !== message.label) {
+    resetReview();
+    throw new Error('The claim changed. Check the name again.');
+  }
   const key = storageKey(fresh.label);
   if (localStorage.getItem(key)) throw new Error('A request is already pending. Check the name again.');
-  const deadline = Math.floor(Date.now() / 1000) + 600;
-  const { domain, types, message } = claimData(sponsorContract, recipient, fresh.label, deadline);
+  if (Date.now() >= deadline * 1000) throw new Error('This claim expired. Check the name again.');
   const payload = ethers.TypedDataEncoder.getPayload(domain, types, message);
   status.textContent = 'Sign the free claim message for ' + fresh.name + ' in your wallet.';
   const signature = await provider.request({
     method: 'eth_signTypedData_v4', params: [recipient, JSON.stringify(payload)]
   });
-  if (version !== generation) return;
+  if (version !== generation || review !== selected) return;
   await verifyWallet(version);
+  if (review !== selected) return;
+  if (Date.now() >= deadline * 1000) throw new Error('This claim expired. Check the name again.');
   if (ethers.verifyTypedData(domain, types, message, signature).toLowerCase() !== recipient) {
     throw new Error('The signature does not match your wallet.');
   }
@@ -286,7 +410,7 @@ async function submitSponsored(version) {
   localStorage.setItem(key, result.hash);
   if (version !== generation) return;
   pendingHash = result.hash;
-  review = null;
+  clearPreview();
   await checkConfirmation(fresh.label, version);
 }
 async function checkConfirmation(label, version) {
@@ -324,6 +448,7 @@ async function checkConfirmation(label, version) {
 byId('claim').onsubmit = event => {
   event.preventDefault();
   if (submit.disabled || byId('claim').hidden) return;
+  if (review && event.submitter !== submit) return;
   if (pendingHash) run(version => checkConfirmation(normalizeLabel(field.value), version));
   else run(review ? submitSponsored : checkName);
 };

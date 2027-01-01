@@ -14,14 +14,18 @@ The deployment receipt should show the contract above and the deployer `0xeb9cAC
 
 ## Check the website before signing
 
+Choose a browser wallet or WalletConnect. Connecting shares your account address. Check the name and review the recipient, contract and expiry. Only **Claim** requests your signature.
+
 A copy of the page can display the right address. Check the actual wallet prompt and compare the website files with the [reference copy](ipfs/) using the [SHA-256 checksums](SHA256SUMS).
 
 1. Check the exact site address. For a gateway, check which name it resolves. The default profile linked on the page is the website assigned to a newly claimed name.
 2. Check the [public configuration](ipfs/config.js). The page sends the signed claim to `https://ubnet.work/claim` and uses the FreeID contract above.
-3. Expect a typed message named `Claim` with domain `FreeID`, version `1`, chain ID `1` and the full contract address above. Check that `recipient` is your wallet, `label` is the name you chose without `.id.wei`, and `deadline` is about ten minutes from now. [Message format](ipfs/claim.js) · [Signing flow](ipfs/app.js)
+3. Expect a typed message named `Claim` with domain `FreeID`, version `1`, chain ID `1` and the full contract address above. Check that `recipient` is your wallet, `label` is the name you chose without `.id.wei`, and `deadline` matches the Unix timestamp shown beside the UTC expiry in the preview. The preview expires ten minutes after the availability check. [Message format](ipfs/claim.js) · [Signing flow](ipfs/app.js)
 4. Cancel if the prompt differs or asks you to send funds, approve tokens, sign a transaction or share a recovery phrase. The sponsor submits the transaction.
 
-To compare the site, save the original response bodies for `index.html` and its six scripts from the browser’s Network panel. Compare each file’s SHA-256 with the corresponding entry in [SHA256SUMS](SHA256SUMS). On Windows, use `Get-FileHash -Algorithm SHA256 .\app.js`. A match covers those exact files. The sponsor service runs separately.
+To compare the site, save the original response bodies for `index.html` and its six scripts and the wallet connector loaded when you open the picker from the browser’s Network panel. Compare each file’s SHA-256 with the corresponding entry in [SHA256SUMS](SHA256SUMS). On Windows, use `Get-FileHash -Algorithm SHA256 .\app.js`. A match covers those exact files. The sponsor service runs separately.
+
+The site uses the [UBNet Wallet 2.7.6 bundle](ipfs/vendor/ubnet-wallet-2.7.6.js) from the [default Wei profile](https://github.com/unblockedprofile/default-wei-template) for browser wallet discovery and WalletConnect. Its project ID is public. See the [dependency notices](ipfs/vendor/wallet-LICENSES.md).
 
 ## What the contract does
 
