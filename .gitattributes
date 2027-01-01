@@ -1,2 +1,8 @@
 ipfs/** -text
 README.md text eol=lf
+contracts/FreeId.sol -text
+contracts/standard-input.json -text
+contracts/*.md text eol=lf
+contracts/*.cjs text eol=lf
+contracts/*.txt text eol=lf
+SHA256SUMS text eol=lf

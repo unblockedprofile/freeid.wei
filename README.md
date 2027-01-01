@@ -1,21 +1,34 @@
 # FreeID.wei
 
-FreeID helps eligible wallets claim one free `.id.wei` name on Ethereum Mainnet. The wallet signs a message for the chosen name. The sponsor pays the gas, and the FreeID contract registers the name, sets the default Wei profile and transfers ownership to the wallet.
+FreeID lets an eligible wallet claim a free `.id.wei` name on Ethereum Mainnet. You sign a message for one name. The sponsor pays the gas and the contract transfers the name to your wallet.
 
-## Preview locally
+## Look up the contract
 
-Serve the [ipfs folder](ipfs/) with a static HTTP server. For example, run `python -m http.server 8000 --bind 127.0.0.1 --directory ipfs` from the repository root and open http://127.0.0.1:8000/. The page loads without a build step. Checking a name requires a browser wallet connected to Ethereum Mainnet. Confirming a claim requests a real sponsored registration.
+Search Etherscan for **`0xeBEd7d61fB58977923652075F7892D967dc4CA2B`** on Ethereum Mainnet (chain ID 1). Compare the full address with the one on the claim page and in your wallet.
 
-## Publish the site
+- [Contract address and transactions](https://etherscan.io/address/0xeBEd7d61fB58977923652075F7892D967dc4CA2B)
+- [Contract code on Etherscan](https://etherscan.io/address/0xeBEd7d61fB58977923652075F7892D967dc4CA2B#code) · [Solidity source in this repo](contracts/FreeId.sol)
+- [Deployment transaction](https://etherscan.io/tx/0x0e5a3488864f258e575dff2bdbbe06c8eaf9c329185c80617f8813eb3d106bd7) · [Reproduce the deployment bytecode](contracts/VERIFY.md)
 
-1. Download the repository ZIP and extract it.
-2. Upload the [ipfs folder](ipfs/) as a directory, with `index.html` at its root. Keep the JavaScript files together.
-3. Open the directory through your IPFS gateway. For sponsored claims, the service must accept the exact HTTPS origin that serves the page.
+The deployment receipt should show the contract above and the deployer `0xeb9cAC66a9334f26B7bA4488A3e725B9F7d394c9`. The sponsor that sends claims is `0x64a91b0EdAD533D2af41335250165205B535339F`. You can check the sponsor independently by reading `sponsor()` on the contract.
 
-## Configuration
+## Check the website before signing
 
-[config.js](ipfs/config.js) holds the public claim endpoint, Mainnet contract address and Dashboard URL. The contract fixes the default profile. The page checks ownership, the resolved address and the website record after confirmation.
+A copy of the page can display the right address. Check the actual wallet prompt and compare the website files with the [reference copy](ipfs/) using the [SHA-256 checksums](SHA256SUMS).
 
-Keep the sponsor service, signing key, private RPC settings and database on the server. This repository contains the browser app and its local [ethers 6.16.0 dependency](ipfs/ethers-LICENSE.md).
+1. Check the exact site address. For a gateway, check which name it resolves. The default profile linked on the page is the website assigned to a newly claimed name.
+2. Check the [public configuration](ipfs/config.js). The page sends the signed claim to `https://ubnet.work/claim` and uses the FreeID contract above.
+3. Expect a typed message named `Claim` with domain `FreeID`, version `1`, chain ID `1` and the full contract address above. Check that `recipient` is your wallet, `label` is the name you chose without `.id.wei`, and `deadline` is about ten minutes from now. [Message format](ipfs/claim.js) · [Signing flow](ipfs/app.js)
+4. Cancel if the prompt differs or asks you to send funds, approve tokens, sign a transaction or share a recovery phrase. The sponsor submits the transaction.
 
-FreeID is an independent community app developed by the Unblockedprofile team.
+To compare the site, save the original response bodies for `index.html` and its six scripts from the browser’s Network panel. Compare each file’s SHA-256 with the corresponding entry in [SHA256SUMS](SHA256SUMS). On Windows, use `Get-FileHash -Algorithm SHA256 .\app.js`. A match covers those exact files. The sponsor service runs separately.
+
+## What the contract does
+
+The sponsor alone can call `claim`. The contract checks your signature, the deadline and whether the wallet has already claimed. It registers the label under `id.wei`, sets the default profile, transfers the name and checks the owner, resolved address and website record. If any check fails, the transaction reverts.
+
+The contract records one successful claim per wallet, even after a transfer. The site and sponsor service also check whether your wallet already owns an `.id.wei` name. Availability and sponsorship depend on the registrar and the service.
+
+After a claim, search the transaction hash on Etherscan. Check that the sender is the sponsor, the destination is FreeID, the transaction succeeded and the `Registered` event names your wallet and label. You can also look up the name in the [registry](https://etherscan.io/address/0x0000000000696760e15f265e828db644a0c242eb) using the token ID from the event.
+
+FreeID is an independent community project by the Unblockedprofile team.
