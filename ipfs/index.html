@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Check an .id.wei name and set up a default IPFS profile with a sponsored Ethereum wallet request.">
+  <title>.wei ID | Wei Name Service</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #111;
+      --muted: #666;
+      --line: #dedede;
+      --frame: #777;
+      --green: #137a2a;
+      --paper: #fff;
+      --surface: #f9f9f9;
+      --hover: #000;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --ink: #e8e8e0;
+        --muted: #999;
+        --line: #2a2a2a;
+        --frame: #5a5a56;
+        --green: #3ccb5a;
+        --paper: #0a0a0a;
+        --surface: #111;
+        --hover: #ccc;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font: 15px/1.5 Helvetica, Arial, sans-serif; background: var(--paper); color: var(--ink); }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { font-size: 18px; line-height: 1.25; font-weight: 500; }
+    p { color: var(--muted); }
+    a { color: inherit; text-underline-offset: 3px; }
+    a:hover { text-decoration: none; }
+    button, input { font: inherit; color: inherit; }
+    button {
+      background: var(--paper); border: 1px solid var(--frame); padding: 11px 14px;
+      font-size: 12px; text-transform: uppercase; letter-spacing: .07em; cursor: pointer;
+      line-height: 1.3; min-height: 42px; text-align: center; text-decoration: none;
+    }
+    button:disabled { cursor: default; opacity: .5; }
+    button:not(:disabled):hover, .primary { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .wrap { width: min(570px, calc(100% - 32px)); margin: auto; }
+    nav, footer, .brand, .row, .name-field, .intro { display: flex; align-items: center; gap: 12px; }
+    nav, footer, .row, .intro { justify-content: space-between; }
+    nav { min-height: 82px; border-bottom: 1px solid var(--line); }
+    .brand { font-size: 19px; font-weight: 500; letter-spacing: -.035em; text-decoration: none; gap: 10px; }
+    .mark { width: 32px; }
+    main { padding: 42px 0 32px; }
+    h1 { font-size: clamp(32px, 6.6vw, 46px); letter-spacing: -.045em; font-weight: 500; }
+    .intro { align-items: flex-start; gap: 20px; }
+    .intro p { margin-top: 12px; max-width: 415px; font-size: 16px; }
+    canvas { width: 64px; image-rendering: pixelated; }
+    .claim { margin-top: 30px; border: 1px solid var(--frame); padding: 25px; }
+    .label { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+    .name-field { margin-top: 4px; gap: 3px; border-bottom: 1px solid var(--line); font-size: 26px; padding: 8px 0; }
+    .name-field:focus-within { border-color: var(--ink); box-shadow: 0 1px var(--ink); }
+    input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 0; }
+    input:focus { outline: none; }
+    .suffix { color: var(--muted); }
+    .row { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .row span:last-child { text-align: right; overflow-wrap: anywhere; }
+    .row .label { flex: none; }
+    .details { margin: 15px 0 22px; }
+    .green { color: var(--green); }
+    .mono { font: 12px/1.6 var(--mono); overflow-wrap: anywhere; }
+    .notice { margin-top: 13px; font-size: 14px; overflow-wrap: anywhere; }
+    .notice:empty { display: none; }
+    #status { color: var(--ink); }
+    #wallet { margin-top: 10px; }
+    #submit { display: block; width: 100%; min-height: 48px; }
+    #submit:disabled { background: var(--surface); color: var(--muted); border-color: var(--line); opacity: 1; }
+    #ownedName { font-size: 26px; overflow-wrap: anywhere; margin: 8px 0 14px; }
+    #dashboard { display: block; text-align: center; margin-top: 20px; padding: 14px; }
+    #website { display: block; text-align: center; padding: 12px; overflow-wrap: anywhere; }
+    details { border-bottom: 1px solid var(--line); padding: 18px 0; }
+    summary { cursor: pointer; font-size: 15px; }
+    details p { margin-top: 12px; font-size: 14px; }
+    .template { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+    .template button { flex-shrink: 0; }
+    .contract { margin-top: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+    .contract a { display: inline-block; margin-top: 6px; font-size: 13px; }
+    .contract a:hover { text-decoration: underline; }
+    footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 18px 0 32px; }
+    @media (max-width: 520px) {
+      main { padding: 30px 0; }
+      nav { min-height: 68px; }
+      .brand { gap: 7px; font-size: 16px; }
+      .mark { width: 28px; }
+      button { font-size: 11px; padding: 10px; }
+      .intro p { font-size: 15px; }
+      .intro { gap: 12px; }
+      canvas { width: 48px; }
+      .claim { margin-top: 24px; padding: 18px; }
+      .name-field { font-size: 23px; }
+      .row { font-size: 13px; }
+      .template { align-items: start; flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    footer { flex-wrap: wrap; }
+    footer .community-trigger {
+      flex: 0 0 100%;
+      display: block;
+      width: 100%;
+      padding: 8px 0;
+      min-height: 44px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: 400 13px/1.5 Arial, sans-serif;
+      letter-spacing: normal;
+      text-transform: none;
+      text-align: left;
+      cursor: pointer;
+    }
+    .community-trigger span { text-decoration: underline; text-underline-offset: 3px; }
+    footer .community-trigger:hover { background: transparent; color: var(--ink); }
+    #community-disclaimer {
+      width: min(440px, calc(100% - 32px));
+      max-height: 85vh;
+      padding: 24px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--frame, var(--line));
+      font: 16px/1.5 Arial, sans-serif;
+    }
+    #community-disclaimer::backdrop { background: rgb(0 0 0 / 65%); }
+    #community-disclaimer h2 { margin: 0; font: 600 22px/1.3 Arial, sans-serif; letter-spacing: normal; }
+    #community-disclaimer p { margin: 16px 0; color: inherit; }
+    #community-disclaimer button {
+      padding: 10px 20px;
+      min-height: 44px;
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: var(--paper);
+      cursor: pointer;
+    }
+    .community-trigger:focus-visible, #community-disclaimer button:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 3px;
+    }
+  </style>
+  <script defer src="./ethers.umd.min.js"></script>
+  <script defer src="./ninjas.js"></script>
+  <script defer src="./config.js"></script>
+  <script defer src="./ownership.js"></script>
+  <script defer src="./claim.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <nav aria-label="Account">
+      <a class="brand" href="#top"><img class="mark" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22%230A0A0A%22%2F%3E%3Cpath%20d%3D%22M16%2C16%20V48%20H22%20L32%2C32%20L42%2C48%20H48%20V16%20H42%20V38%20L32%2C22%20L22%2C38%20V16%20Z%22%20fill%3D%22%232D5FE8%22%2F%3E%3C%2Fsvg%3E" alt="">.wei ID</a>
+      <button id="connect" type="button">Connect wallet</button>
+    </nav>
+    <p class="mono" id="wallet" hidden></p>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1>Claim your FREE.id.wei</h1>
+        <p>One free .id.wei name per wallet account. We cover registration and gas only for wallets that don’t already own an .id.wei name.</p>
+      </div>
+      <canvas width="16" height="16" aria-hidden="true"></canvas>
+    </div>
+    <section class="claim" id="owned" hidden aria-labelledby="ownedName">
+      <p class="label green">Registered to your wallet</p>
+      <h2 id="ownedName" aria-live="polite"></h2>
+      <p>Your wallet already owns an .id.wei name. The free registration and gas sponsorship are limited to one name per account.</p>
+      <a id="dashboard" class="primary" target="_blank" rel="noopener noreferrer">Edit profile in Dashboard ↗</a>
+      <a id="website" hidden rel="noopener noreferrer" target="_blank">Open website ↗</a>
+    </section>
+    <form class="claim" id="claim">
+      <label class="label" for="label">Your name</label>
+      <div class="name-field">
+        <input id="label" required maxlength="255" placeholder="yourname" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="status">
+        <span class="suffix">.id.wei</span>
+      </div>
+      <div class="details">
+        <div class="row"><span class="label">Website</span><span>Default WEI profile</span></div>
+        <div class="row"><span class="label">Network</span><span>Ethereum Mainnet</span></div>
+        <div class="row"><span class="label">Registration</span><span id="fee">Check availability</span></div>
+        <div class="row"><span class="label">Gas</span><span id="sponsor"></span></div>
+      </div>
+      <button class="primary" type="submit" id="submit">Check name</button>
+      <p class="notice" id="status" role="status"></p>
+      <p class="notice" id="gasNote"></p>
+    </form>
+    <div class="contract">
+      <p class="label">FreeID contract on Ethereum Mainnet</p>
+      <a id="contractLink" class="mono" target="_blank" rel="noopener noreferrer"
+         aria-label="View the FreeID contract on Etherscan"></a>
+    </div>
+    <section class="help" aria-label="About your registration">
+      <details>
+        <summary>What comes with my name?</summary>
+        <p>Your wallet owns the name. The contract sets its website contenthash to the default IPFS template below. Open your site to link a Primary Profile, add your details and enable messaging.</p>
+        <div class="template">
+          <code class="mono" id="template"></code>
+          <button type="button" id="copy">Copy CID</button>
+        </div>
+        <p class="notice" id="copyStatus" role="status"></p>
+      </details>
+      <details>
+        <summary>How does sponsored registration work?</summary>
+        <p>Sign a free message authorizing your chosen name for your wallet. The sponsor pays Ethereum gas to register the name and set its default website in one transaction.</p>
+        <p>Already own an .id.wei name? Connect the same wallet in Dashboard and open Primary profile to edit your display name, bio and avatar.</p>
+      </details>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="https://wei.domains/">Wei Name Service ↗</a>
+    <a href="#top">Back to top ↑</a>
+    <button type="button" class="community-trigger" aria-haspopup="dialog" aria-controls="community-disclaimer"
+        onclick="document.getElementById('community-disclaimer').showModal()">
+      This app supports the .wei community. <span>Read the disclaimer.</span>
+    </button>
+  </footer>
+  <dialog id="community-disclaimer" aria-labelledby="community-title" closedby="any">
+    <h2 id="community-title">Community disclaimer</h2>
+    <p>.wei ID is an independent app that helps users register and set up an .id.wei name.</p>
+    <p>We created this app to support the .wei community. It is not an official .wei DAO app, and the .wei DAO does not govern it.</p>
+    <form method="dialog">
+      <button type="submit" autofocus>Close</button>
+    </form>
+  </dialog>
+</body>
+</html>

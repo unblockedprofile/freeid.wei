@@ -1,0 +1,12 @@
+*.zip
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+*.sqlite*
+*.db*
+*.pfx
+*.p12
+*.log
+weiid-sponsor/
